@@ -1,0 +1,127 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum EndpointStatus {
+  UP
+  DOWN
+  UNKNOWN
+  PAUSED
+}
+
+enum HttpMethod {
+  GET
+  POST
+  PUT
+  PATCH
+  DELETE
+  HEAD
+}
+
+enum IncidentStatus {
+  OPEN
+  RESOLVED
+}
+
+enum ReplayStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+model Endpoint {
+  id                  String         @id @default(cuid())
+  name                String
+  url                 String
+  method              HttpMethod     @default(GET)
+  headers             Json?
+  expectedStatus      Int            @default(200)
+  intervalSeconds     Int            @default(60)
+  timeoutMs           Int            @default(8000)
+  isActive            Boolean        @default(true)
+  status              EndpointStatus @default(UNKNOWN)
+  consecutiveFailures Int            @default(0)
+  lastCheckedAt       DateTime?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  checks    Check[]
+  incidents Incident[]
+
+  @@index([isActive, lastCheckedAt])
+  @@index([status])
+  @@map("endpoints")
+}
+
+model Check {
+  id           String   @id @default(cuid())
+  endpointId   String
+  endpoint     Endpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  statusCode   Int?
+  latencyMs    Int
+  success      Boolean
+  errorMessage String?
+  checkedAt    DateTime @default(now())
+
+  @@index([endpointId, checkedAt(sort: Desc)])
+  @@index([checkedAt(sort: Desc)])
+  @@map("checks")
+}
+
+model Incident {
+  id         String         @id @default(cuid())
+  endpointId String
+  endpoint   Endpoint       @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  status     IncidentStatus @default(OPEN)
+  reason     String?
+  startedAt  DateTime       @default(now())
+  resolvedAt DateTime?
+
+  @@index([endpointId, status])
+  @@index([status, startedAt(sort: Desc)])
+  @@map("incidents")
+}
+
+model WebhookEvent {
+  id         String   @id @default(cuid())
+  slug       String
+  sourceIp   String?
+  method     String   @default("POST")
+  headers    Json
+  query      Json?
+  payload    Json
+  targetUrl  String?
+  receivedAt DateTime @default(now())
+
+  replays WebhookReplay[]
+
+  @@index([slug, receivedAt(sort: Desc)])
+  @@index([receivedAt(sort: Desc)])
+  @@map("webhook_events")
+}
+
+model WebhookReplay {
+  id             String       @id @default(cuid())
+  webhookEventId String
+  webhookEvent   WebhookEvent @relation(fields: [webhookEventId], references: [id], onDelete: Cascade)
+  targetUrl      String
+  status         ReplayStatus @default(PENDING)
+  responseStatus Int?
+  responseBody   String?
+  latencyMs      Int?
+  errorMessage   String?
+  attemptCount   Int          @default(0)
+  maxAttempts    Int          @default(3)
+  nextRetryAt    DateTime?
+  replayedAt     DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([webhookEventId, replayedAt(sort: Desc)])
+  @@index([status, nextRetryAt])
+  @@map("webhook_replays")
+}
