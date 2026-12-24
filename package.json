@@ -1,0 +1,22 @@
+{
+  "name": "webhook-sentinel",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Full-stack API uptime monitor and webhook debugger/replay tool",
+  "workspaces": [
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=10.0.0"
+  },
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "dev:api": "npm run dev --workspace=@webhook-sentinel/api",
+    "dev:web": "npm run dev --workspace=@webhook-sentinel/web",
+    "dev:worker": "npm run dev --workspace=@webhook-sentinel/worker",
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present"
+  }
+}
