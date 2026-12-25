@@ -2,6 +2,7 @@ import cors from "cors";
 import express, { type NextFunction, type Request, type Response } from "express";
 import helmet from "helmet";
 import { env } from "./config/env";
+import { healthRouter } from "./routes/health";
 
 export function createApp() {
   const app = express();
@@ -22,6 +23,8 @@ export function createApp() {
       environment: env.NODE_ENV,
     });
   });
+
+  app.use("/health", healthRouter);
 
   app.use((_req: Request, res: Response) => {
     res.status(404).json({ error: "Not Found" });
