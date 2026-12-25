@@ -5,6 +5,7 @@ import { env } from "./config/env";
 import { endpointsRouter } from "./routes/endpoints";
 import { healthRouter } from "./routes/health";
 import { hooksRouter } from "./routes/hooks";
+import { checksRouter, overviewRouter } from "./routes/overview";
 import { webhooksRouter } from "./routes/webhooks";
 
 export function createApp() {
@@ -31,6 +32,8 @@ export function createApp() {
   app.use("/api/endpoints", endpointsRouter);
   app.use("/api/hooks", hooksRouter);
   app.use("/api/webhooks", webhooksRouter);
+  app.use("/api/overview", overviewRouter);
+  app.use("/api/checks", checksRouter);
 
   app.use((_req: Request, res: Response) => {
     res.status(404).json({ error: "Not Found" });
