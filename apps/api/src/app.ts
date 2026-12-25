@@ -4,6 +4,7 @@ import helmet from "helmet";
 import { env } from "./config/env";
 import { endpointsRouter } from "./routes/endpoints";
 import { healthRouter } from "./routes/health";
+import { hooksRouter } from "./routes/hooks";
 
 export function createApp() {
   const app = express();
@@ -27,6 +28,7 @@ export function createApp() {
 
   app.use("/health", healthRouter);
   app.use("/api/endpoints", endpointsRouter);
+  app.use("/api/hooks", hooksRouter);
 
   app.use((_req: Request, res: Response) => {
     res.status(404).json({ error: "Not Found" });
