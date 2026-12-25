@@ -2,6 +2,7 @@ import cors from "cors";
 import express, { type NextFunction, type Request, type Response } from "express";
 import helmet from "helmet";
 import { env } from "./config/env";
+import { endpointsRouter } from "./routes/endpoints";
 import { healthRouter } from "./routes/health";
 
 export function createApp() {
@@ -25,6 +26,7 @@ export function createApp() {
   });
 
   app.use("/health", healthRouter);
+  app.use("/api/endpoints", endpointsRouter);
 
   app.use((_req: Request, res: Response) => {
     res.status(404).json({ error: "Not Found" });
