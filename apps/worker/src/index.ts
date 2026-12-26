@@ -1,4 +1,5 @@
 import { env } from "./config/env";
+import { runDueHealthChecks } from "./jobs/healthCheckRunner";
 import { prisma } from "./lib/prisma";
 
 let timer: NodeJS.Timeout | undefined;
@@ -10,8 +11,7 @@ async function tick() {
   isTickRunning = true;
 
   try {
-    // Health check runner and webhook retry processor will be wired in commits 13-15.
-    await prisma.$queryRaw`SELECT 1`;
+    await runDueHealthChecks();
   } catch (err) {
     console.error("[worker] tick failed:", err);
   } finally {
