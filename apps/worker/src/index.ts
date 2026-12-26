@@ -1,5 +1,6 @@
 import { env } from "./config/env";
 import { runDueHealthChecks } from "./jobs/healthCheckRunner";
+import { processDueWebhookRetries } from "./jobs/webhookRetryRunner";
 import { prisma } from "./lib/prisma";
 
 let timer: NodeJS.Timeout | undefined;
@@ -12,6 +13,7 @@ async function tick() {
 
   try {
     await runDueHealthChecks();
+    await processDueWebhookRetries();
   } catch (err) {
     console.error("[worker] tick failed:", err);
   } finally {
