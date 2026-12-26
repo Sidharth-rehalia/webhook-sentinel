@@ -1,6 +1,7 @@
 import { EndpointStatus, type Endpoint } from "@prisma/client";
 import { env } from "../config/env";
 import { prisma } from "../lib/prisma";
+import { syncEndpointIncident } from "./incidentManager";
 
 export interface HttpCheckResult {
   statusCode: number | null;
@@ -130,6 +131,15 @@ export async function runDueHealthChecks(now = new Date()): Promise<{
           },
         }),
       ]);
+
+      await syncEndpointIncident({
+        endpointId: endpoint.id,
+        endpointName: endpoint.name,
+        success: result.success,
+        consecutiveFailures,
+        errorMessage: result.errorMessage,
+        now,
+      });
 
       if (result.success) {
         succeeded += 1;
