@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Layout, type NavTab } from "./components/Layout";
+import { OverviewPage } from "./components/OverviewPage";
 import { api } from "./lib/api";
 
 export default function App() {
@@ -32,17 +33,19 @@ export default function App() {
 
   return (
     <Layout activeTab={activeTab} onTabChange={setActiveTab} apiStatus={apiStatus}>
-      <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-6">
-        <h2 className="text-base font-semibold capitalize text-white">{activeTab}</h2>
-        <p className="mt-1 text-sm text-slate-400">
-          {activeTab === "overview" &&
-            "KPI cards and latency charts will be added in the next step."}
-          {activeTab === "endpoints" &&
-            "Monitored endpoints table and create/edit modal are coming up next."}
-          {activeTab === "webhooks" &&
-            "Webhook event logs, JSON payload drawer, and one-click replay are coming up next."}
-        </p>
-      </div>
+      {activeTab === "overview" ? (
+        <OverviewPage />
+      ) : (
+        <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-6">
+          <h2 className="text-base font-semibold capitalize text-white">{activeTab}</h2>
+          <p className="mt-1 text-sm text-slate-400">
+            {activeTab === "endpoints" &&
+              "Monitored endpoints table and create/edit modal are coming up next."}
+            {activeTab === "webhooks" &&
+              "Webhook event logs, JSON payload drawer, and one-click replay are coming up next."}
+          </p>
+        </div>
+      )}
     </Layout>
   );
 }
