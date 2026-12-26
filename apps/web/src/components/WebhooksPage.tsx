@@ -1,7 +1,8 @@
-import { Code2, RefreshCw, Search } from "lucide-react";
+import { Code2, RefreshCw, RotateCw, Search } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/api";
-import type { WebhookEvent } from "../types/api";
+import type { WebhookEvent, WebhookReplay } from "../types/api";
+import { ReplayControl } from "./ReplayControl";
 import { StatusBadge } from "./StatusBadge";
 import { WebhookDrawer } from "./WebhookDrawer";
 
@@ -21,6 +22,7 @@ export function WebhooksPage() {
   const [selectedEvent, setSelectedEvent] = useState<WebhookEvent | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [quickReplayingId, setQuickReplayingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -55,6 +57,34 @@ export function WebhooksPage() {
   useEffect(() => {
     void loadWebhooks(false);
   }, [loadWebhooks]);
+
+  const handleReplayComplete = useCallback((eventId: string, replay: WebhookReplay) => {
+    setEvents((prev) =>
+      prev.map((item) =>
+        item.id === eventId ? { ...item, replays: [replay, ...item.replays] } : item
+      )
+    );
+    setSelectedEvent((prev) =>
+      prev && prev.id === eventId ? { ...prev, replays: [replay, ...prev.replays] } : prev
+    );
+  }, []);
+
+  const handleQuickReplay = async (event: WebhookEvent) => {
+    if (!event.targetUrl) {
+      setSelectedEvent(event);
+      return;
+    }
+    try {
+      setQuickReplayingId(event.id);
+      setError(null);
+      const replay = await api.replayWebhook(event.id);
+      handleReplayComplete(event.id, replay);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to replay webhook");
+    } finally {
+      setQuickReplayingId(null);
+    }
+  };
 
   return (
     <div className="space-y-5">
@@ -171,17 +201,40 @@ export function WebhooksPage() {
                       </td>
 
                       <td className="px-5 py-3.5 text-right">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedEvent(event);
-                          }}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/60 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-800"
-                        >
-                          <Code2 className="h-3.5 w-3.5" />
-                          View
-                        </button>
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={quickReplayingId === event.id}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleQuickReplay(event);
+                            }}
+                            title={
+                              event.targetUrl
+                                ? `Quick replay to ${event.targetUrl}`
+                                : "Set target URL to replay"
+                            }
+                            className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-60"
+                          >
+                            <RotateCw
+                              className={`h-3.5 w-3.5 ${
+                                quickReplayingId === event.id ? "animate-spin" : ""
+                              }`}
+                            />
+                            Replay
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedEvent(event);
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/60 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                          >
+                            <Code2 className="h-3.5 w-3.5" />
+                            View
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -192,7 +245,15 @@ export function WebhooksPage() {
         )}
       </div>
 
-      <WebhookDrawer event={selectedEvent} onClose={() => setSelectedEvent(null)} />
+      <WebhookDrawer
+        event={selectedEvent}
+        onClose={() => setSelectedEvent(null)}
+        replaySlot={
+          selectedEvent ? (
+            <ReplayControl event={selectedEvent} onReplayComplete={handleReplayComplete} />
+          ) : undefined
+        }
+      />
     </div>
   );
 }
