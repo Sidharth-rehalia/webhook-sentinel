@@ -2,13 +2,16 @@ import {
   AlertTriangle,
   ExternalLink,
   Pause,
+  Pencil,
   Play,
+  Plus,
   RefreshCw,
   Trash2,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/api";
-import type { Endpoint } from "../types/api";
+import type { Endpoint, EndpointPayload } from "../types/api";
+import { EndpointModal } from "./EndpointModal";
 import { StatusBadge } from "./StatusBadge";
 
 function formatRelativeTime(iso: string | null): string {
@@ -28,6 +31,8 @@ export function EndpointsPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingEndpoint, setEditingEndpoint] = useState<Endpoint | null>(null);
 
   const loadEndpoints = useCallback(async (isRefresh = false) => {
     try {
@@ -75,6 +80,18 @@ export function EndpointsPage() {
     }
   };
 
+  const handleSave = async (payload: EndpointPayload, existingId?: string) => {
+    if (existingId) {
+      const updated = await api.updateEndpoint(existingId, payload);
+      setEndpoints((prev) =>
+        prev.map((item) => (item.id === existingId ? { ...item, ...updated } : item))
+      );
+    } else {
+      const created = await api.createEndpoint(payload);
+      setEndpoints((prev) => [created, ...prev]);
+    }
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -84,15 +101,28 @@ export function EndpointsPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void loadEndpoints(true)}
-          disabled={refreshing}
-          className="inline-flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-slate-700 hover:bg-slate-800 disabled:opacity-60"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
-          Refresh
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void loadEndpoints(true)}
+            disabled={refreshing}
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-slate-700 hover:bg-slate-800 disabled:opacity-60"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+            Refresh
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setEditingEndpoint(null);
+              setModalOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-emerald-400"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Add Endpoint
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -204,6 +234,18 @@ export function EndpointsPage() {
                           <button
                             type="button"
                             disabled={isBusy}
+                            onClick={() => {
+                              setEditingEndpoint(ep);
+                              setModalOpen(true);
+                            }}
+                            title="Edit endpoint"
+                            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-800 hover:text-sky-300 disabled:opacity-50"
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
                             onClick={() => void handleToggleActive(ep)}
                             title={ep.isActive ? "Pause monitoring" : "Resume monitoring"}
                             className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-800 hover:text-amber-300 disabled:opacity-50"
@@ -233,6 +275,13 @@ export function EndpointsPage() {
           </div>
         )}
       </div>
+
+      <EndpointModal
+        open={modalOpen}
+        initialEndpoint={editingEndpoint}
+        onClose={() => setModalOpen(false)}
+        onSave={handleSave}
+      />
     </div>
   );
 }
