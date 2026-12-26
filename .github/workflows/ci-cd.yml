@@ -1,0 +1,72 @@
+name: CI/CD
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+env:
+  DATABASE_URL: postgresql://sentinel:sentinel@localhost:5432/webhook_sentinel?schema=public
+  NODE_ENV: test
+
+jobs:
+  ci:
+    name: Lint, Typecheck, Migrate & Test
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: sentinel
+          POSTGRES_PASSWORD: sentinel
+          POSTGRES_DB: webhook_sentinel
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sentinel -d webhook_sentinel"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Generate Prisma client
+        run: npm --workspace=@webhook-sentinel/api run db:generate
+
+      - name: Validate Prisma schema
+        run: npm --workspace=@webhook-sentinel/api exec prisma validate
+
+      - name: Apply database migrations
+        run: npm --workspace=@webhook-sentinel/api exec prisma migrate deploy
+
+      - name: Verify seed script
+        run: npm --workspace=@webhook-sentinel/api run db:seed
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Run tests
+        run: npm test
+
+      - name: Build all workspaces
+        run: npm run build
