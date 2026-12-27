@@ -9,6 +9,10 @@ on:
 env:
   DATABASE_URL: postgresql://sentinel:sentinel@localhost:5432/webhook_sentinel?schema=public
   NODE_ENV: test
+  REGISTRY: ghcr.io
+
+permissions:
+  contents: read
 
 jobs:
   ci:
@@ -70,3 +74,138 @@ jobs:
 
       - name: Build all workspaces
         run: npm run build
+
+  docker-publish:
+    name: Build & Push (${{ matrix.service }})
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [api, worker, web]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Compute lowercase image name
+        id: image
+        run: |
+          REPO_LOWER=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
+          echo "name=${{ env.REGISTRY }}/${REPO_LOWER}-${{ matrix.service }}" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.image.outputs.name }}
+          tags: |
+            type=sha,prefix=sha-
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/Dockerfile.${{ matrix.service }}
+          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+  smoke-check:
+    name: Smoke-Check & Deploy
+    needs: docker-publish
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: sentinel
+          POSTGRES_PASSWORD: sentinel
+          POSTGRES_DB: webhook_sentinel
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sentinel -d webhook_sentinel"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute API image ref
+        id: api_image
+        run: |
+          REPO_LOWER=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
+          SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
+          echo "ref=${{ env.REGISTRY }}/${REPO_LOWER}-api:sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Run migrations & smoke-check API container
+        run: |
+          docker pull "${{ steps.api_image.outputs.ref }}"
+          docker run --rm --network host \
+            -e DATABASE_URL="${{ env.DATABASE_URL }}" \
+            "${{ steps.api_image.outputs.ref }}" \
+            sh -c "npx prisma migrate deploy --schema=apps/api/prisma/schema.prisma"
+
+          docker run -d --name api-smoke --network host \
+            -e NODE_ENV=production \
+            -e PORT=4000 \
+            -e DATABASE_URL="${{ env.DATABASE_URL }}" \
+            "${{ steps.api_image.outputs.ref }}"
+
+          for i in $(seq 1 15); do
+            RESPONSE=$(curl -sf http://127.0.0.1:4000/health || true)
+            if echo "$RESPONSE" | grep -q '"database":"connected"'; then
+              echo "Smoke check passed: $RESPONSE"
+              exit 0
+            fi
+            sleep 2
+          done
+
+          echo "Smoke check failed. Container logs:"
+          docker logs api-smoke
+          exit 1
+
+      - name: Stop smoke-check container
+        if: always()
+        run: docker rm -f api-smoke || true
+
+      - name: Trigger deploy webhook (optional)
+        env:
+          DEPLOY_WEBHOOK_URL: ${{ secrets.DEPLOY_WEBHOOK_URL }}
+        run: |
+          if [ -n "$DEPLOY_WEBHOOK_URL" ]; then
+            curl -sf -X POST "$DEPLOY_WEBHOOK_URL"
+            echo "Deploy webhook triggered."
+          else
+            echo "No DEPLOY_WEBHOOK_URL secret configured; skipping deploy webhook."
+          fi
